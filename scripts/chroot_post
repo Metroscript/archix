@@ -6,8 +6,7 @@ sed -i "s/%wheel ALL=(ALL:ALL) NOPASSWD: ALL/# %wheel ALL=(ALL:ALL) NOPASSWD: AL
 
 if [ "$ARTIX" != true ];then
     sed -i 's,#PACMAN_AUTH=(),PACMAN_AUTH=(/bin/run0),' /etc/makepkg.conf
-    pacman -R base-devel
-    pacman -Rns sudo
+    pacman -R --noconfirm base-devel sudo
 else
     sed -i "s/# %wheel ALL=(ALL:ALL) ALL/%wheel ALL=(ALL:ALL) ALL/" /etc/sudoers
 fi
