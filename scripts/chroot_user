@@ -1,7 +1,12 @@
 #!/bin/bash
 . "$HOME"/archix/scripts/vars
 
-cd "$HOME" || { printf "Failed to cd into %s" "$HOME" ; exit 1 ; }
+chdir () {
+    local dir="$1"
+    cd "$dir" || { printf "Failed to cd into %s\n" "$dir" >&2 ; exit 1 ; }
+}
+
+chdir "$HOME"
 
 #config
 mv "$HOME"/archix/config "$HOME"/.config
@@ -16,13 +21,11 @@ fi
 
 #Install Thumbfast
 mkdir "$HOME"/.config/mpv/scripts
-cd "$HOME"/.config/mpv/scripts || { printf "Failed to cd into %s/.config/mpv/scripts" "$HOME" ; exit 1 ; }
+chdir "$HOME"/.config/mpv/scripts
 
 #Download OSC and thumbnailer
-curl -O 'https://raw.githubusercontent.com/po5/thumbfast/5fefc9b8e995cf5e663666aa10649af799e60186/player/lua/osc.lua'
-curl -O 'https://raw.githubusercontent.com/po5/thumbfast/master/thumbfast.lua'
-
-cd "$HOME" || { printf "Failed to cd into %s" "$HOME" ; exit 1 ; }
+curl -O 'https://raw.githubusercontent.com/po5/thumbfast/5fefc9b8e995cf5e663666aa10649af799e60186/player/lua/osc.lua' -O 'https://raw.githubusercontent.com/po5/thumbfast/master/thumbfast.lua'
+chdir "$HOME"
 
 if ! [ -d "$HOME"/Games ];then
     mkdir Games
@@ -41,9 +44,9 @@ fi
 aur_install () {
     local package="$1"
     git clone https://aur.archlinux.org/"$package".git
-    cd "$package" || { printf "Failed to cd into %s" "$package"; exit 1 ; }
+    chdir "$package"
     makepkg -si --noconfirm
-    cd "$HOME" || { printf "Failed to cd into %s" "$HOME" ; exit 1 ; }
+    chdir "$HOME"
     rm -rf "$package"
 }
 
@@ -58,4 +61,4 @@ else
     sed -i -e '/run0/d' -i -e '/SYSTEMD/d' "$HOME"/.config/fish/config.fish
 fi
 
-aur_install brave-bin
+aur_install brave-origin-bin

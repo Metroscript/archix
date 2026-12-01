@@ -34,11 +34,9 @@ Before using archix, ensure that the drive you are planning to install Linux on 
 
 - The brand of CPU is detected and the relevant microcode is automatically installed
 
-- If a Windows partition is detected on an installed drive other than the one selected for the Arch installation, or if multiple kernels are selected; refind will be installed for multi-boot selection
+- If a Windows partition is detected on a drive other than the one being used for your Linux install, or if multiple kernels are selected; refind will be installed for multi-boot support
 
 ## Other considerations
-
-- Archix will set the system locale to US English by default. If you wish to change this, follow the information on [this arch wiki page](https://wiki.archlinux.org/title/Locale).
 
 - When using Arch Linux, the initramfs will be built with Systemd hooks, whilst Artix uses Busybox. The Systemd-based initramfs allows for Arch users to make use of the [TPM for automatic decryption of their encrypted drives](https://wiki.archlinux.org/title/Systemd-cryptenroll#Trusted_Platform_Module)
 

@@ -6,6 +6,8 @@ sed -i "s/%wheel ALL=(ALL:ALL) NOPASSWD: ALL/# %wheel ALL=(ALL:ALL) NOPASSWD: AL
 
 if [ "$ARTIX" != true ];then
     sed -i 's,#PACMAN_AUTH=(),PACMAN_AUTH=(/bin/run0),' /etc/makepkg.conf
+    pacman -R base-devel
+    pacman -Rns sudo
 else
     sed -i "s/# %wheel ALL=(ALL:ALL) ALL/%wheel ALL=(ALL:ALL) ALL/" /etc/sudoers
 fi
@@ -20,8 +22,6 @@ rm /boot/initramfs* #Remove initramfs generated during pacstrap
 OLDHOOKS=$(grep "HOOKS" /etc/mkinitcpio.conf | grep -v "#")
 
 HOOKS=$OLDHOOKS
-
-#sed -i "s/MODULES=()/MODULES=(btrfs)/" /etc/mkinitcpio.conf
 
 #Remove fsck as it's unused when booting a btrfs root partition
 HOOKS=${HOOKS/ fsck/}
@@ -147,7 +147,6 @@ if [ "$ARTIX" != true ];then
     for SERVICE in $SERVICES;do
         systemctl enable "$SERVICE"
     done
-    #bootctl --graceful random-seed
 else
     SERVICES="bluetoothd cupsd clamd freshclam sddm zram $SERVICES"
     for SERVICE in $SERVICES;do

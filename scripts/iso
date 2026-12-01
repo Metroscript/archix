@@ -40,7 +40,7 @@ if [ "$LUKS" = true ];then
     unset LUKS_PASSWORD
 fi
 printf "ROOT_PART=%s\n" "$ROOT_PART" >> "$HOME"/archix/scripts/vars
-mkfs.btrfs --checksum sha256 "$ROOT_PART"
+mkfs.btrfs "$ROOT_PART"
 MOUNT_OPTS="noatime,compress-force=zstd:1"
 
 #Get UUIDS

@@ -43,9 +43,9 @@ fi
 #Update to get repos
 pacman -Syu --noconfirm
 
-#Set Language Locale (Needs work)
-sed -i "s/#en_US.UTF-8/en_US.UTF-8/" /etc/locale.gen
-printf "LANG=en_US.UTF-8\nLC_COLLATE=\"C\"" > /etc/locale.conf
+#Set Locale
+sed -i "/$USER_LOCALE/s/^#//" /etc/locale.gen
+printf "LANG=%s\n" "$USER_LOCALE" > /etc/locale.conf
 locale-gen
 
 #vconsole
@@ -54,11 +54,11 @@ printf "KEYMAP=%s\nFONT=default8x16\n" "$KEYMAP" > /etc/vconsole.conf
 # DOWNLOADS #
 #Grapics Drivers
 if lspci | grep "VGA" | grep -E "Radeon|AMD|ATI";then
-   $INSTALL lib32-vulkan-radeon libva-mesa-driver mesa opencl-rusticl-mesa vulkan-icd-loader vulkan-radeon
+   $INSTALL libva-mesa-driver mesa vulkan-icd-loader vulkan-radeon lib32-{mesa,libva-mesa-driver,vulkan-icd-loader,vulkan-radeon}
 fi
 
 if lspci | grep "VGA" | grep -E "Intel Corporation|UHD";then
-     $INSTALL intel-media-driver lib32-vulkan-intel libva-intel-driver libva-utils mesa opencl-rusticl-mesa vulkan-icd-loader vulkan-intel
+     $INSTALL intel-media-driver libva-intel-driver libva-utils mesa vulkan-icd-loader vulkan-intel lib32-{mesa,libva-intel-driver,vulkan-icd-loader,vulkan-intel}
 fi
 
 if [ "$VM" = true ];then

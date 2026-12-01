@@ -22,7 +22,7 @@ fi
 
 pacman-key --init
 pacman-key --populate
-pacman -Sy --noconfirm sbctl virt-what
+pacman -Sy --noconfirm sbctl virt-what fzf
 
 if [ "$(virt-what)" != "" ];then
     printf "VM=true\n" >> "$VAR_FILE"
@@ -73,63 +73,41 @@ TIMEZONE=$(tzselect)
 COUNTRY=$(printf "%s" "$TIMEZONE" | cut -d/ -f1)
 printf "TIMEZONE=%s\nCOUNTRY=%s\n" "$TIMEZONE" "$COUNTRY" >> "$VAR_FILE"
 
-DISKS=$(lsblk -no TYPE,KNAME,SIZE | awk '$1=="disk"{print "/dev/"$2" | "$3}')
-
-for DISK in $DISKS;do
-    if efibootmgr "$DISK" | grep -qi "Windows Boot Manager";then
-        while :;do
-            printf "Windows installation detected on %s! Remove it from available disks for Linux installation?\n[y/n]: " "$DISK"
-            read -r WINOVERWRITE
-            case "$WINOVERWRITE" in
-                y)
-                    DISKS=$(printf "%s" "$DISKS" | sed "s,$DISK,,")
-                    printf "Installing refind for dual-boot support...\n"
-                    REFIND=true
-                    sleep 5
-                    break
-                    ;;
-                n)
-                    break
-                    ;;
-                *)
-                    printf "Invalid input, try again.\n"
-                    ;;
-            esac
-        done
+while read -r line;do
+    nl=$'\n'
+    DISK=$(echo "$line" | cut -d\  -f1)
+    if lsblk -o NAME,PARTTYPE "$DISK" | grep -qi "e3c9e316";then
+        line="$line | (Windows install detected on this drive!)"
     fi
-done
+    if [ -z "$DISKS" ];then
+        DISKS="$line"
+    else
+        DISKS="$DISKS$nl$line"
+    fi
+done <<< "$(lsblk -no TYPE,KNAME,SIZE | awk '$1=="disk"{print "/dev/"$2" | "$3}')"
 
 while :;do
-    printf "From the following, select the disk to install on:\n%s\nDisk name: " "$DISKS"
-    read -r INSTALL_DISK
-    for DISK in $(printf "%s" "$DISKS" | cut -d\  -f1);do
-        if [ "$INSTALL_DISK" = "$DISK" ];then
-            VALID_DISK=true
-        fi
+    INSTALL_DISK=$(fzf --prompt "Select a disk for installation: " <<< "$DISKS" | cut -d\  -f1)
+    while :;do
+        printf "Install Linux on \"%s\"? THIS WILL FORMAT AND DELETE ALL DATA!\n[y/n]: " "$INSTALL_DISK"
+        read -r DRIVE_CONF
+        case "$DRIVE_CONF" in
+            y)
+                printf "INSTALL_DISK=%s\n" "$INSTALL_DISK" >> "$VAR_FILE"
+                if echo "$DISKS" | grep -vi "$INSTALL_DISK"| grep -qi "Windows";then
+                    REFIND=true
+                fi
+                break 2
+                ;;
+            n)
+                printf "Returning to drive selection menu...\n\n"
+                break
+                ;;
+            *)
+                printf "Invalid input, try again.\n"
+                ;;
+        esac
     done
-    if [ "$VALID_DISK" = true ];then
-        while :;do
-            printf "Install Linux on \"%s\"? THIS WILL FORMAT AND DELETE ALL DATA!\n[y/n]: " "$INSTALL_DISK"
-            read -r DRIVE_CONF
-
-            case "$DRIVE_CONF" in
-
-                y)
-                    printf "INSTALL_DISK=%s\n" "$INSTALL_DISK" >> "$VAR_FILE"
-                    break 2
-                    ;;
-                n)
-                    printf "Returning to drive selection menu...\n\n"
-                    unset VALID_DISK
-                    break
-                    ;;
-                *)
-                    printf "Invalid input, try again.\n"
-                    ;;
-            esac
-        done;else
-        printf "\"%s\" is not a valid installation disk!\n" "$INSTALL_DISK"
-    fi
 done
 
 while :;do
@@ -164,6 +142,27 @@ while :;do
             printf "Invalid input, try again.\n"
             ;;
     esac
+done
+
+while :;do
+    USER_LANGUAGE=$(cat /usr/share/i18n/SUPPORTED | cut -d_ -f1 | awk '!seen[$0]++' | fzf --prompt 'Setting locale - select a language code: ')
+    USER_LOCALE=$(cat /usr/share/i18n/SUPPORTED | grep -E "(^|[^a-zA-Z0-9])$USER_LANGUAGE([^a-zA-Z0-9]|$)" | fzf --prompt 'Select a locale: ' | cut -d\  -f1)
+    while :;do
+        printf "Use the locale: \"%s\"?\n[y/n]: " "$USER_LOCALE"
+        read -r LOCALE_CONF
+        case "$LOCALE_CONF" in
+            y)
+                printf "USER_LOCALE=\"%s\"\n" "$USER_LOCALE" >> "$VAR_FILE"
+                break 2
+                ;;
+            n)
+                break
+                ;;
+            *)
+                printf "Invalid input, try again.\n"
+                ;;
+        esac
+    done
 done
 
 while :;do
@@ -254,8 +253,43 @@ while :;do
             read -r HN_CONF
             case "$HN_CONF" in
 
+                y)
+                    printf "HN=\"%s\"\n" "$HOSTNAME" >> "$VAR_FILE"
+                    break 2
+                    ;;
+                n)
+                    break
+                    ;;
+                *)
+                    printf "Invalid input, try again.\n"
+                    ;;
+            esac
+        done
+    else
+        printf "Invalid hostname.\n"
+    fi
+done
+
+while :;do
+    KERNELS=$(printf "linux\nlinux-hardened\nlinux-lts\nlinux-rt\nlinux-rt-lts\nlinux-zen" | fzf -m --prompt "Select kernel(s) to install. Use TAB to select multiple kernels: " | paste -sd ' ' -)
+    while :;do
+        printf "Install the \"%s\" kernel(s)?\n[y/n]: " "$KERNELS"
+        read -r KERNEL_CONF
+        case "$KERNEL_CONF" in
             y)
-                printf "HN=\"%s\"\n" "$HOSTNAME" >> "$VAR_FILE"
+                if [ "$(printf "%s" "$KERNELS" | wc -w)" -gt 1 ];then
+                    REFIND=true
+                fi
+                if [ "$REFIND" = true ];then
+                    printf "REFIND=%s\n" "$REFIND" >> "$VAR_FILE"
+                fi
+                for i in $KERNELS;do
+                    if [ -z "$HEADERS" ];then
+                        HEADERS="${i}-headers";else
+                        HEADERS="$HEADERS ${i}-headers"
+                    fi
+                done
+                printf "KERNELS=\"%s\"\nHEADERS=\"%s\"\n" "$KERNELS" "$HEADERS" >> "$VAR_FILE"
                 break 2
                 ;;
             n)
@@ -264,138 +298,31 @@ while :;do
             *)
                 printf "Invalid input, try again.\n"
                 ;;
-            esac
-        done
-    else
-        printf "Invalid hostname.\n"
-    fi
-done
-
-until [ "$ADD_KERNELS" = n ];do
-    while :;do
-        printf "Select a Linux kernel to install: 1.Stock 2.LTS 3.Zen 4.Hardened 5.RT 6.RT-LTS\n[1,2,3,4,5,6]: "
-        read -r KERNEL
-        case "$KERNEL" in
-            1)
-                KERNEL=linux
-                break
-                ;;
-            2)
-                KERNEL=linux-lts
-                break
-                ;;
-            3)
-                KERNEL=linux-zen
-                break
-                ;;
-            4)
-                KERNEL=linux-hardened
-                break
-                ;;
-            5)
-                KERNEL=linux-rt
-                break
-                ;;
-            6)
-                KERNEL=linux-rt-lts
-                break
-                ;;
-            *)
-                printf "Not a valid kernel!\n"
-                ;;
         esac
     done
+done
 
-    for i in $KERNELS;do
-        if [ "$KERNEL" = "$i" ];then
-            printf "ERROR: The %s kernel was already selected!\n" "$KERNEL"
-            continue 2
-        fi
-    done
+KEYMAPS=$(find /usr/share/kbd/keymaps/ -type f -name '*.map.gz' | sed 's|.*/||;s|\.map\.gz$||')
 
-    if [ -z "$KERNELS" ];then
-        KERNELS="$KERNEL";else
-        KERNELS="$KERNELS $KERNEL"
-    fi
-
+while :;do
+    KEYMAP=$(fzf --prompt "Select a keyboard layout: " <<< "$KEYMAPS")
     while :;do
-        printf "Install additional kernels? (Refind will be installed to manage boot entries if multiple kernels are installed)\n[y/n]: "
-        read -r ADD_KERNELS
-        case "$ADD_KERNELS" in
+        printf "Use the \"%s\" keyboard layout?\n[y/n]: " "$KEYMAP"
+        read -r KEYMAPCONF
+        case "$KEYMAPCONF" in
             y)
-                break
+                printf "KEYMAP=%s\n" "$KEYMAP" >> "$VAR_FILE"
+                break 2
                 ;;
             n)
                 break
                 ;;
             *)
-                printf "Invalid answer, please choose again."
+                printf "Invalid input, try again.\n"
                 ;;
         esac
     done
 done
-
-if [ "$(printf "%s" "$KERNELS" | wc -w)" -gt 1 ];then
-    REFIND=true
-fi
-
-if [ "$REFIND" = true ];then
-    printf "REFIND=%s\n" "$REFIND" >> "$VAR_FILE"
-fi
-
-for i in $KERNELS;do
-    if [ -z "$HEADERS" ];then
-        HEADERS="${i}-headers";else
-        HEADERS="$HEADERS ${i}-headers"
-    fi
-done
-printf "KERNELS=\"%s\"\nHEADERS=\"%s\"\n" "$KERNELS" "$HEADERS" >> "$VAR_FILE"
-
-find /usr/share/kbd/keymaps/ -type f -exec basename -s .map.gz {} \; | sed -e '/.inc/d' -e '/README/d' -e '/compose/d' -e '/.doc/d' -e '/.m4/d' -e '/hcesar/d' | sort > keymaps.txt
-
-while :;do
-    printf "Configuring console keymap: Use 'us' keyboard layout (default)?\n[y/n]: "
-    read -r KEYMAPCONF
-    case "$KEYMAPCONF" in
-        y)
-            KEYMAP=us
-            break
-            ;;
-        n)
-            while :;do
-                printf "Enter keyboard keymap to use. Type 'list' to show available keymaps: "
-                read -r CUSTKEYMAP
-                if [ "$CUSTKEYMAP" = "list" ];then
-                    less keymaps.txt
-                elif ! grep -qx "$CUSTKEYMAP" keymaps.txt;then
-                    printf "Please enter a valid keymap!\n"
-                else
-                    while :;do
-                        printf "Use the '%s' keymap?\n[y/n]: " "$CUSTKEYMAP"
-                        read -r CUSTKEYMAPCONF
-                        case "$CUSTKEYMAPCONF" in
-
-                            y)
-                                KEYMAP=$CUSTKEYMAP
-                                break 3
-                                ;;
-                            n)
-                                break
-                                ;;
-                            *)
-                                printf "Invalid input, try again.\n"
-                                ;;
-                        esac
-                    done
-                fi
-            done
-            ;;
-        *)
-            printf "Invalid input, try again.\n"
-            ;;
-    esac
-done
-printf "KEYMAP=%s\n" "$KEYMAP" >> "$VAR_FILE"
 
 while :;do
     printf "Configure mkinitcpio to create a fallback image? (image will be stored at /efi/EFI/BOOT/BOOTx64.efi if refind is not installed)\n[y/n]: "
